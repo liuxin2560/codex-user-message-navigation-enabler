@@ -1,0 +1,136 @@
+{
+	"name": "codex-user-message-navigation-enabler",
+	"displayName": "Codex User Message Navigation Enabler",
+	"description": "Privately enables the native Codex user-message navigation rail after safe structural verification.",
+	"version": "0.4.0",
+	"publisher": "local-private",
+	"license": "UNLICENSED",
+	"private": true,
+	"repository": {
+		"type": "git",
+		"url": "git@github.com:liuxin2560/codex-user-message-navigation-enabler.git"
+	},
+	"homepage": "https://github.com/liuxin2560/codex-user-message-navigation-enabler",
+	"bugs": {
+		"url": "https://github.com/liuxin2560/codex-user-message-navigation-enabler/issues"
+	},
+	"engines": {
+		"vscode": "^1.107.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"codex",
+		"openai",
+		"vscode",
+		"navigation",
+		"patch"
+	],
+	"files": [
+		"dist/**",
+		"scripts/patch-codex-desktop.js",
+		"scripts/patch-installed-codex.js",
+		"scripts/register-remote-extension.js",
+		"LICENSE.txt",
+		"MAINTENANCE_ZH.md",
+		"package.json",
+		"readme.md"
+	],
+	"main": "./dist/extension.js",
+	"extensionKind": [
+		"ui",
+		"workspace"
+	],
+	"activationEvents": [
+		"onStartupFinished",
+		"onCommand:codexNavigation.status",
+		"onCommand:codexNavigation.enableAndReload",
+		"onCommand:codexNavigation.restoreAndReload",
+		"onCommand:codexNavigation.showDiagnostics",
+		"onCommand:codexNavigation.dryRun",
+		"onCommand:codexNavigation.desktopStatus",
+		"onCommand:codexNavigation.enableDesktop",
+		"onCommand:codexNavigation.restoreDesktop",
+		"onCommand:codexNavigation.showDesktopDiagnostics"
+	],
+	"contributes": {
+		"commands": [
+			{
+				"command": "codexNavigation.status",
+				"title": "Codex Navigation: Check Status",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.enableAndReload",
+				"title": "Codex Navigation: Enable And Reload",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.restoreAndReload",
+				"title": "Codex Navigation: Restore Original And Reload",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.showDiagnostics",
+				"title": "Codex Navigation: Show Diagnostics",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.dryRun",
+				"title": "Codex Navigation: Run Dry Check",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.desktopStatus",
+				"title": "Codex Navigation: Check Desktop Status",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.enableDesktop",
+				"title": "Codex Navigation: Enable Desktop Patch",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.restoreDesktop",
+				"title": "Codex Navigation: Restore Desktop Original",
+				"category": "Codex Navigation"
+			},
+			{
+				"command": "codexNavigation.showDesktopDiagnostics",
+				"title": "Codex Navigation: Show Desktop Diagnostics",
+				"category": "Codex Navigation"
+			}
+		],
+		"configuration": {
+			"title": "Codex Navigation Enabler",
+			"properties": {
+				"codexNavigation.checkOnStartup": {
+					"type": "boolean",
+					"default": true,
+					"description": "Check the installed Codex extension at startup and after extension changes."
+				},
+				"codexNavigation.notifyAfterCodexUpdate": {
+					"type": "boolean",
+					"default": true,
+					"description": "Notify when a newly updated Codex version can be safely re-enabled."
+				},
+				"codexNavigation.autoEnableAfterCodexUpdate": {
+					"type": "boolean",
+					"default": true,
+					"description": "Automatically re-apply the structurally verified navigation patch after Codex updates. A window reload is still requested before the updated webview is used."
+				},
+				"codexNavigation.periodicCheckMinutes": {
+					"type": "number",
+					"minimum": 1,
+					"default": 5,
+					"description": "How often to verify that a Codex update has not replaced the navigation patch."
+				}
+			}
+		}
+	},
+	"scripts": {
+		"package:release": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\package-release.ps1",
+		"package:vsix": "npx @vscode/vsce package --allow-star-activation --allow-missing-repository -o codex-user-message-navigation-enabler.vsix"
+	}
+}

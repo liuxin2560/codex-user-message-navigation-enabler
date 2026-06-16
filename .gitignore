@@ -1,0 +1,9 @@
+desktop-backups/
+release/
+verification/
+.vsixmanifest
+*.asar
+*.manifest.json
+*.backup
+*.tmp
+Thumbs.db
