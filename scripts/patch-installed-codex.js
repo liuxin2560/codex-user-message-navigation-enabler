@@ -13,8 +13,8 @@ const TARGETS = [
         pattern: /^local-conversation-thread-.*\.js$/,
     },
     {
-        label: "sidebar navigation rail visibility",
-        patchRuleId: "sidebar-user-message-navigation-visibility-v1",
+        label: "legacy navigation rail UI",
+        patchRuleId: "ide-native-user-message-navigation-legacy-ui-v1",
         pattern: /^thread-user-message-navigation-rail-.*\.js$/,
     },
 ];

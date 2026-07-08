@@ -1,5 +1,6 @@
 param(
     [string[]]$Targets = @('all'),
+    [string[]]$RemoteHosts = @('auto'),
     [string]$VsixPath = '',
     [switch]$SkipImmediatePatch
 )
@@ -11,16 +12,14 @@ $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $modulePath = Join-Path $repoRoot 'scripts\windows-installer.psm1'
 Import-Module $modulePath -Force
 
-if ([string]::IsNullOrWhiteSpace($VsixPath)) {
-    $VsixPath = Join-Path $repoRoot 'codex-user-message-navigation-enabler.vsix'
-}
-
 $detectedHosts = @(Get-CodexNavigationDetectedHosts)
 $desktopInfo = Get-CodexNavigationDesktopInfo
 $selection = Resolve-CodexNavigationTargetSelection -RequestedTargets $Targets -DetectedHosts $detectedHosts -DesktopAvailable ($null -ne $desktopInfo)
 $selectedHosts = @($detectedHosts | Where-Object { $selection.HostKeys -contains $_.Key } | Sort-Object Key)
+$configuredRemoteAliases = @(Get-CodexNavigationSshConfigAliases)
+$selectedRemoteAliases = @(Resolve-CodexNavigationRemoteSelection -RequestedRemoteHosts $RemoteHosts -ConfiguredAliases $configuredRemoteAliases)
 
-if ($selectedHosts.Count -eq 0 -and -not $selection.IncludeDesktop) {
+if ($selectedHosts.Count -eq 0 -and -not $selection.IncludeDesktop -and $selectedRemoteAliases.Count -eq 0) {
     throw 'No install targets were selected.'
 }
 
@@ -29,11 +28,11 @@ $hostBackupRoot = Join-Path $dataRoot 'host-backups'
 $desktopBackupRoot = Join-Path $dataRoot 'desktop-backups'
 New-Item -ItemType Directory -Path $hostBackupRoot, $desktopBackupRoot -Force | Out-Null
 
-$expandedVsix = Expand-CodexNavigationVsix -VsixPath $VsixPath
+$extensionSource = Resolve-CodexNavigationExtensionSource -RepoRoot $repoRoot -RequestedVsixPath $VsixPath
 try {
     $installedHosts = @()
     foreach ($targetHost in $selectedHosts) {
-        $result = Install-CodexNavigationUnpackedExtensionToRoot -ExtensionSourcePath $expandedVsix.ExtensionPath -ExtensionsRoot $targetHost.ExtensionsRoot
+        $result = Install-CodexNavigationUnpackedExtensionToRoot -ExtensionSourcePath $extensionSource.ExtensionPath -ExtensionsRoot $targetHost.ExtensionsRoot
         $installedHosts += [pscustomobject]@{
             Key = $targetHost.Key
             DisplayName = $targetHost.DisplayName
@@ -44,6 +43,8 @@ try {
     }
 
     $nodeCommand = Find-CodexNavigationNodeCommand
+    $sshCommand = Find-CodexNavigationSshCommand
+    $scpCommand = Find-CodexNavigationScpCommand
     $immediateHostPatch = @()
     $desktopPatchStatus = 'not-selected'
     $warnings = @()
@@ -59,7 +60,7 @@ try {
                 $immediateHostPatch += $targetHost.Key
             }
             catch {
-                $warnings += ("Immediate IDE patch skipped for " + $targetHost.DisplayName + ': ' + $_.Exception.Message)
+                $warnings += ('Immediate IDE patch skipped for ' + $targetHost.DisplayName + ': ' + $_.Exception.Message)
             }
         }
 
@@ -70,7 +71,7 @@ try {
             }
             catch {
                 $desktopPatchStatus = 'warning'
-                $warnings += ("Immediate desktop patch skipped: " + $_.Exception.Message)
+                $warnings += ('Immediate desktop patch skipped: ' + $_.Exception.Message)
             }
         }
     } elseif ($selection.IncludeDesktop) {
@@ -79,10 +80,24 @@ try {
         $desktopPatchStatus = 'deferred-until-helper-startup'
     }
 
+    $remoteInstallResults = @()
+    if ($selectedRemoteAliases.Count -gt 0) {
+        if ($null -eq $sshCommand -or $null -eq $scpCommand) {
+            $warnings += 'Remote install skipped because ssh or scp is not available on this machine.'
+        } else {
+            foreach ($alias in $selectedRemoteAliases) {
+                $remoteResult = Install-CodexNavigationRemoteHost -SshCommand $sshCommand -ScpCommand $scpCommand -Alias $alias -ExtensionSourcePath $extensionSource.ExtensionPath -SkipImmediatePatch:$SkipImmediatePatch
+                $remoteInstallResults += $remoteResult
+                $warnings += @($remoteResult.warnings)
+            }
+        }
+    }
+
     $report = [pscustomobject]@{
         status = 'installed'
         installedHosts = $installedHosts
         immediateHostPatch = $immediateHostPatch
+        remoteHosts = $remoteInstallResults
         desktop = if ($selection.IncludeDesktop) { [pscustomobject]@{
             status = $desktopPatchStatus
             appAsarPath = $desktopInfo.AppAsarPath
@@ -90,28 +105,42 @@ try {
             version = $desktopInfo.Version
         } } else { $null }
         nodeCommand = $nodeCommand
+        sshCommand = $sshCommand
+        scpCommand = $scpCommand
         warnings = $warnings
     }
 
     Write-Host ''
     Write-Host 'Codex Navigation installer finished.' -ForegroundColor Green
     foreach ($installedHost in $installedHosts) {
-        Write-Host ("- Installed helper into " + $installedHost.DisplayName + ': ' + $installedHost.InstalledPath)
+        Write-Host ('- Installed helper into ' + $installedHost.DisplayName + ': ' + $installedHost.InstalledPath)
+    }
+    foreach ($remoteEntry in $remoteInstallResults) {
+        Write-Host ('- Remote ' + $remoteEntry.alias + ': ' + $remoteEntry.status)
+        foreach ($remoteRoot in @($remoteEntry.installedRoots)) {
+            Write-Host ('  root: ' + $remoteRoot.displayName + ' -> ' + $remoteRoot.helperPath)
+            if ($remoteRoot.codexExtensions.Count -gt 0) {
+                Write-Host ('  codex: ' + ($remoteRoot.codexExtensions -join ', '))
+            }
+            if ($remoteRoot.patchedExtensions.Count -gt 0) {
+                Write-Host ('  patched now: ' + ($remoteRoot.patchedExtensions -join ', '))
+            }
+        }
     }
     if ($selection.IncludeDesktop) {
-        Write-Host ("- Desktop status: " + $desktopPatchStatus)
+        Write-Host ('- Desktop status: ' + $desktopPatchStatus)
     }
     if ($null -eq $nodeCommand) {
-        Write-Host '- Node was not detected, so immediate patching was skipped. Launching one installed IDE host will let the helper finish patching.' -ForegroundColor Yellow
+        Write-Host '- Node was not detected locally, so immediate local patching was skipped. Launching one installed IDE host will let the helper finish patching.' -ForegroundColor Yellow
     }
     foreach ($warning in $warnings) {
-        Write-Host ("- Warning: " + $warning) -ForegroundColor Yellow
+        Write-Host ('- Warning: ' + $warning) -ForegroundColor Yellow
     }
     Write-Host ''
-    $report | ConvertTo-Json -Depth 6
+    $report | ConvertTo-Json -Depth 8
 }
 finally {
-    if ($null -ne $expandedVsix -and (Test-Path $expandedVsix.CleanupRoot)) {
-        Remove-Item -LiteralPath $expandedVsix.CleanupRoot -Recurse -Force -ErrorAction SilentlyContinue
+    if ($null -ne $extensionSource -and -not [string]::IsNullOrWhiteSpace($extensionSource.CleanupRoot) -and (Test-Path $extensionSource.CleanupRoot)) {
+        Remove-Item -LiteralPath $extensionSource.CleanupRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

@@ -14,9 +14,15 @@ async function main() {
     const relativeLocation = `${extensionId}-${packageJson.version}`;
     const targetPath = path.join(extensionsRoot, relativeLocation);
     const registryPath = path.join(extensionsRoot, "extensions.json");
+    const helperPrefix = `${extensionId}-`;
 
     await fs.mkdir(extensionsRoot, { recursive: true });
-    await fs.rm(targetPath, { recursive: true, force: true });
+    for (const name of await fs.readdir(extensionsRoot)) {
+        if (!name.startsWith(helperPrefix)) {
+            continue;
+        }
+        await fs.rm(path.join(extensionsRoot, name), { recursive: true, force: true });
+    }
     await fs.cp(sourcePath, targetPath, {
         recursive: true,
         filter(source) {

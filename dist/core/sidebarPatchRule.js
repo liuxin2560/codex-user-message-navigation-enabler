@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TARGET_EXPRESSIONS = void 0;
+exports.ENABLED_EXPRESSIONS = exports.TARGET_EXPRESSIONS = void 0;
 exports.DESIRED_TOOLTIP_ORIGIN = exports.LEGACY_TOOLTIP_ORIGIN = exports.DESIRED_NAV_CLASS = exports.LEGACY_NAV_CLASS = exports.DESIRED_TOOLTIP_SIDE = exports.LEGACY_TOOLTIP_SIDE = exports.ENABLED_EXPRESSION = exports.TARGET_EXPRESSION = void 0;
 exports.inspectSidebarNavigationAssetText = inspectSidebarNavigationAssetText;
 exports.applyPatchToSidebarNavigationAssetText = applyPatchToSidebarNavigationAssetText;
@@ -9,8 +9,11 @@ exports.TARGET_EXPRESSION = "le((t.getBoundingClientRect().left-r.left)/c>=ae+ce
 exports.TARGET_EXPRESSIONS = [
     exports.TARGET_EXPRESSION,
     "le((t.getBoundingClientRect().left-r.left)/f>=ae+ce+oe+se),Se()",
+    "le((i.left-r.left)/(a>0?a:1)>=_e+ve),fe()",
+    "ae((i.left-r.left)/(a>0?a:1)>=ve+ye),fe()",
 ];
 exports.ENABLED_EXPRESSION = "le(!0),Se()";
+exports.ENABLED_EXPRESSIONS = [exports.ENABLED_EXPRESSION, "le(!0),fe()", "ae(!0),fe()"];
 exports.LEGACY_TOOLTIP_SIDE = "side:`right`";
 exports.DESIRED_TOOLTIP_SIDE = "side:`left`";
 exports.LEGACY_NAV_CLASS = "className:`absolute top-1/2 left-3 z-20 -translate-y-1/2`";
@@ -38,7 +41,9 @@ function inspectSidebarNavigationAssetText(source) {
     const targetCount = exports.TARGET_EXPRESSIONS
         .map((expression) => countOccurrences(source, expression))
         .reduce((sum, count) => sum + count, 0);
-    const enabledCount = countOccurrences(source, exports.ENABLED_EXPRESSION);
+    const enabledCount = exports.ENABLED_EXPRESSIONS
+        .map((expression) => countOccurrences(source, expression))
+        .reduce((sum, count) => sum + count, 0);
     const legacySideCount = countOccurrences(source, exports.LEGACY_TOOLTIP_SIDE);
     const desiredSideCount = countOccurrences(source, exports.DESIRED_TOOLTIP_SIDE);
     const legacyNavClassCount = countOccurrences(source, exports.LEGACY_NAV_CLASS);
@@ -59,11 +64,12 @@ function inspectSidebarNavigationAssetText(source) {
             reasons,
         };
     }
+    const noOriginClass = legacyOriginCount === 0 && desiredOriginCount === 0;
     if (targetCount === 0 &&
         enabledCount > 0 &&
         desiredSideCount === 1 &&
         desiredNavClassCount === 1 &&
-        desiredOriginCount === 1 &&
+        (desiredOriginCount === 1 || noOriginClass) &&
         legacySideCount === 0 &&
         legacyNavClassCount === 0 &&
         legacyOriginCount === 0) {
@@ -76,7 +82,7 @@ function inspectSidebarNavigationAssetText(source) {
         enabledCount > 0 &&
         legacySideCount === 1 &&
         legacyNavClassCount === 1 &&
-        legacyOriginCount === 1 &&
+        (legacyOriginCount === 1 || noOriginClass) &&
         desiredSideCount === 0 &&
         desiredNavClassCount === 0 &&
         desiredOriginCount === 0) {
@@ -97,9 +103,14 @@ function applyPatchToSidebarNavigationAssetText(source) {
         throw new Error(`Refusing to patch asset in state "${inspection.state}".`);
     }
     let patched = source;
-    for (const expression of exports.TARGET_EXPRESSIONS) {
+    for (const [index, expression] of exports.TARGET_EXPRESSIONS.entries()) {
         if (patched.includes(expression)) {
-            patched = patched.replace(expression, exports.ENABLED_EXPRESSION);
+            const enabledExpression = index === 2
+                ? exports.ENABLED_EXPRESSIONS[1]
+                : index === 3
+                    ? exports.ENABLED_EXPRESSIONS[2]
+                    : exports.ENABLED_EXPRESSION;
+            patched = patched.replace(expression, enabledExpression);
             break;
         }
     }

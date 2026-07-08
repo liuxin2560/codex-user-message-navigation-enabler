@@ -19,12 +19,14 @@ $items = @(
     'uninstall.ps1',
     'LICENSE.txt',
     'MAINTENANCE_ZH.md',
+    'DESKTOP_ONLY_ZH.md',
     'package.json',
     'readme.md',
     'dist',
     'scripts\patch-codex-desktop.js',
     'scripts\patch-installed-codex.js',
     'scripts\register-remote-extension.js',
+    'scripts\unregister-remote-extension.js',
     'scripts\windows-installer.psm1'
 )
 

@@ -49,8 +49,59 @@ function Test-ResolveTargetSelection {
     Assert-True $selection.IncludeDesktop 'explicit desktop target should be preserved'
 }
 
+function Test-ResolveRemoteSelection {
+    $selection = Resolve-CodexNavigationRemoteSelection -RequestedRemoteHosts @('auto') -ConfiguredAliases @('cluster', 'h20-czy-container')
+    Assert-Equal ($selection -join ',') 'cluster,h20-czy-container' 'auto should select configured aliases'
+
+    $selection = Resolve-CodexNavigationRemoteSelection -RequestedRemoteHosts @('none') -ConfiguredAliases @('cluster')
+    Assert-Equal $selection.Count 0 'none should disable remote selection'
+
+    $selection = Resolve-CodexNavigationRemoteSelection -RequestedRemoteHosts @('cluster', 'custom-host') -ConfiguredAliases @('cluster')
+    Assert-Equal ($selection -join ',') 'cluster,custom-host' 'explicit remote aliases should be preserved'
+}
+
+function Test-SshAliasParsing {
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-ssh-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $root '.ssh') -Force | Out-Null
+    try {
+        Set-Content -LiteralPath (Join-Path $root '.ssh\config') -Value @"
+Host cluster h20-czy-container
+    HostName example.com
+
+Host *.example
+    User root
+
+Host !ignored github.com
+    HostName github.com
+"@
+        $aliases = @(Get-CodexNavigationSshConfigAliases -UserHome $root)
+        Assert-Equal ($aliases -join ',') 'cluster,h20-czy-container,github.com' 'ssh parser should keep concrete aliases and skip wildcards'
+    }
+    finally {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Test-InvokeProcessFiltersKnownHostWarning {
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-proc-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $root | Out-Null
+    try {
+        $scriptPath = Join-Path $root 'emit-warning.ps1'
+        Set-Content -LiteralPath $scriptPath -Value @"
+[Console]::Error.WriteLine(""Warning: Permanently added 'h20-czy-container.local' (ED25519) to the list of known hosts."")
+Write-Output 'ok'
+"@
+        $result = Invoke-CodexNavigationProcess -Command (Get-Command powershell).Source -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath)
+        Assert-Equal $result.ExitCode 0 'process wrapper should preserve successful exit code'
+        Assert-Equal ($result.Lines -join ',') 'ok' 'process wrapper should filter the known-host warning and keep normal output'
+    }
+    finally {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Test-DetectedHosts {
-    $root = Join-Path ([System.IO.Path]::GetTempPath()) ("codex-nav-hosts-" + [guid]::NewGuid().ToString('N'))
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-hosts-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $root | Out-Null
     try {
         New-Item -ItemType Directory -Path (Join-Path $root '.vscode\extensions') -Force | Out-Null
@@ -65,20 +116,20 @@ function Test-DetectedHosts {
 }
 
 function Test-InstallUnpackedExtensionToRoot {
-    $root = Join-Path ([System.IO.Path]::GetTempPath()) ("codex-nav-copy-" + [guid]::NewGuid().ToString('N'))
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-copy-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $root | Out-Null
     try {
         $source = Join-Path $root 'source'
         $extensionsRoot = Join-Path $root 'extensions'
         New-Item -ItemType Directory -Path $source, $extensionsRoot | Out-Null
 
-        Set-Content -LiteralPath (Join-Path $source 'package.json') -Value @'
+        Set-Content -LiteralPath (Join-Path $source 'package.json') -Value @"
 {
   "name": "codex-user-message-navigation-enabler",
   "publisher": "local-private",
   "version": "9.9.9"
 }
-'@
+"@
         Set-Content -LiteralPath (Join-Path $source 'readme.md') -Value 'hello'
         New-Item -ItemType Directory -Path (Join-Path $extensionsRoot 'local-private.codex-user-message-navigation-enabler-0.1.0') | Out-Null
 
@@ -94,8 +145,44 @@ function Test-InstallUnpackedExtensionToRoot {
     }
 }
 
+function Test-ResolveExtensionSourcePrefersRepo {
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-source-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $root | Out-Null
+    try {
+        $repoRoot = Join-Path $root 'repo'
+        New-Item -ItemType Directory -Path (Join-Path $repoRoot 'dist') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Value @"
+{
+  "name": "codex-user-message-navigation-enabler",
+  "publisher": "local-private",
+  "version": "9.9.9"
+}
+"@
+        Set-Content -LiteralPath (Join-Path $repoRoot 'dist\extension.js') -Value 'module.exports = {}'
+
+        $resolved = Resolve-CodexNavigationExtensionSource -RepoRoot $repoRoot -RequestedVsixPath ''
+        Assert-Equal $resolved.Mode 'repo' 'repo source should be preferred when dist payload is present'
+        Assert-Equal $resolved.ExtensionPath $repoRoot 'repo mode should point at the current repo root'
+    }
+    finally {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Test-RegisterRemoteExtensionCleanup {
+    $scriptPath = Join-Path $PSScriptRoot 'test-register-remote-extension.js'
+    $output = & (Get-Command node).Source $scriptPath 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "remote registration cleanup test failed. $((@($output) | ForEach-Object { $_.ToString().TrimEnd() }) -join ' ')"
+    }
+}
+
 Test-ResolveTargetSelection
+Test-ResolveRemoteSelection
+Test-SshAliasParsing
 Test-DetectedHosts
 Test-InstallUnpackedExtensionToRoot
+Test-ResolveExtensionSourcePrefersRepo
+Test-RegisterRemoteExtensionCleanup
 
 Write-Output '{"status":"passed"}'

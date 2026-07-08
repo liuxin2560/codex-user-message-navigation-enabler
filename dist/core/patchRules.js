@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getPatchRule = getPatchRule;
 const desktopRailPatchRule_1 = require("./desktopRailPatchRule");
+const desktopNativeRailPatchRule_1 = require("./desktopNativeRailPatchRule");
+const ideNativeRailPatchRule_1 = require("./ideNativeRailPatchRule");
 const patchRule_1 = require("./patchRule");
 const sidebarPatchRule_1 = require("./sidebarPatchRule");
 const RULES = {
@@ -9,6 +11,16 @@ const RULES = {
         id: "desktop-user-message-navigation-rail-v1",
         inspect: desktopRailPatchRule_1.inspectDesktopRailAssetText,
         apply: desktopRailPatchRule_1.applyPatchToDesktopRailAssetText,
+    },
+    "desktop-native-user-message-navigation-legacy-ui-v1": {
+        id: "desktop-native-user-message-navigation-legacy-ui-v1",
+        inspect: desktopNativeRailPatchRule_1.inspectDesktopNativeRailAssetText,
+        apply: desktopNativeRailPatchRule_1.applyPatchToDesktopNativeRailAssetText,
+    },
+    "ide-native-user-message-navigation-legacy-ui-v1": {
+        id: "ide-native-user-message-navigation-legacy-ui-v1",
+        inspect: ideNativeRailPatchRule_1.inspectIdeNativeRailAssetText,
+        apply: ideNativeRailPatchRule_1.applyPatchToIdeNativeRailAssetText,
     },
     "native-user-message-navigation-gate-v1": {
         id: "native-user-message-navigation-gate-v1",

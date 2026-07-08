@@ -1,86 +1,142 @@
 # Codex User Message Navigation Enabler
 
-Windows distribution for the right-side Codex conversation navigation rail.
+Windows helper for enabling a right-side user-message navigation rail in Codex.
 
-This repository packages the current working Windows solution so other people can use it directly from GitHub without hand-patching files.
+The most important current use case is **Codex Desktop on Windows**. IDE plugin support is still in this repository, but if you only want the Codex Desktop feature on another machine, use the desktop-only command below.
 
-## What It Does
+## Desktop-Only Quick Start
 
-- Installs the helper extension into detected IDE hosts.
-- Supports precise target selection when you only want some hosts.
-- Keeps Codex webview rails on the right side with hover previews.
-- Mirrors and patches the Windows Codex desktop app.
-- Re-applies compatible patches after Codex updates.
-- Refuses to patch unknown asset structures.
-
-## Supported Windows Targets
-
-- `vscode` -> `~/.vscode/extensions`
-- `cursor` -> `~/.cursor/extensions`
-- `antigravity-ide` -> `~/.antigravity-ide/extensions`
-- `antigravity2` -> `~/.antigravity/extensions`
-- `desktop` -> Windows Codex desktop mirror under `LOCALAPPDATA\codex-plusplus\store-apps`
-
-## Quick Start
-
-From the repository root:
+Open PowerShell in this repository and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+.\install.ps1 -Targets desktop -RemoteHosts none
 ```
 
-Default behavior:
+Then fully quit and reopen Codex Desktop.
 
-- installs the helper into every detected local IDE host
-- includes Codex desktop when it is installed
-- immediately patches IDE Codex assets and desktop when `node` is available
-- otherwise installs the helper and lets the helper finish patching on the next IDE launch
+This command:
 
-Immediate patching is best-effort. If one detected IDE still has an older or incompatible Codex asset layout, the installer keeps going, installs the helper, and reports that host as a warning instead of failing the whole run.
+- detects the installed Windows Codex Desktop package
+- creates a writable mirror under `%LOCALAPPDATA%\codex-plusplus\store-apps`
+- patches the mirrored `app.asar`
+- creates or updates the launcher at `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`
+- skips VS Code, Cursor, Antigravity, Remote SSH, and all IDE extension hosts
 
-## Install Only Specific Targets
+After installation, launch Codex Desktop through the generated launcher:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Targets vscode,desktop
+& "$env:LOCALAPPDATA\codex-plusplus\codex-plusplus-codex.cmd"
 ```
 
-Examples:
+For a Chinese step-by-step desktop-only guide, see [DESKTOP_ONLY_ZH.md](https://github.com/liuxin2560/codex-user-message-navigation-enabler/blob/main/DESKTOP_ONLY_ZH.md).
+
+## What The Desktop Patch Adds
+
+In long Codex Desktop conversations, the patch adds a narrow right-side rail:
+
+- click the small arrow to open the user-message list
+- the opened list centers around the user message nearest to the current scroll position
+- the nearest user message is highlighted
+- clicking a list row scrolls the conversation to that message
+- the list closes only when you click outside the navigation UI or press Escape
+- the open state survives Codex UI re-renders, so normal mouse movement or scrolling inside the list should not collapse it
+
+The patch is intentionally conservative. It checks the minified Codex asset shape before writing anything and refuses unknown structures instead of blindly modifying files.
+
+## Requirements
+
+- Windows
+- PowerShell
+- Node.js available as `node`
+- Codex Desktop installed
+- Git, only if you clone the repository directly
+
+Check Node:
 
 ```powershell
-.\install.ps1 -Targets antigravity2
-.\install.ps1 -Targets cursor,vscode
-.\install.ps1 -Targets desktop
+node --version
 ```
 
-## Check Status
+## Install From GitHub On Another Windows Machine
 
 ```powershell
-.\status.ps1
+git clone git@github.com:liuxin2560/codex-user-message-navigation-enabler.git
+cd codex-user-message-navigation-enabler
+.\install.ps1 -Targets desktop -RemoteHosts none
 ```
 
-This prints:
+If SSH access to GitHub is not configured on that machine, use the HTTPS clone URL from GitHub instead.
 
-- detected IDE hosts
-- installed helper versions
-- detected Codex extension folders
-- Codex desktop mirror and launcher status
-- whether `node` is available for immediate patching
-
-## Remove the Helper
+## Check Desktop Status
 
 ```powershell
-.\uninstall.ps1
+.\status.ps1 -RemoteHosts none
 ```
 
-Or remove only selected targets:
+Look for the `Codex Desktop` section. It prints:
+
+- detected Codex Desktop version
+- mirrored app path
+- patched `app.asar` path
+- launcher path
+
+The status script also prints IDE sections because the repository still supports IDE targets, but they are not needed for desktop-only installation.
+
+## Restore / Remove
+
+`uninstall.ps1` removes helper extensions from IDE hosts. It does **not** automatically restore a patched Desktop `app.asar`.
+
+For Desktop, the practical rollback path is:
+
+1. Close Codex Desktop.
+2. Delete the mirrored package directory under `%LOCALAPPDATA%\codex-plusplus\store-apps`.
+3. Delete `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`.
+4. Start the official Codex Desktop app normally.
+
+Backups and manifests created by the patcher live under:
+
+```text
+%LOCALAPPDATA%\codex-user-message-navigation-enabler\desktop-backups
+```
+
+## Full Installer Modes
+
+The repository can also install the helper into supported IDE extension hosts. That is not required for desktop-only use.
+
+Install all detected local IDEs, Codex Desktop, and reachable SSH remotes:
 
 ```powershell
-.\uninstall.ps1 -Targets vscode,antigravity2
+.\install.ps1
 ```
 
-Note: uninstall currently removes the helper extension from IDE hosts. It does not automatically restore the already-patched desktop `app.asar`.
+Install only selected targets:
 
-## Build Release Artifacts
+```powershell
+.\install.ps1 -Targets vscode,desktop -RemoteHosts cluster
+```
+
+Skip all remote hosts:
+
+```powershell
+.\install.ps1 -Targets desktop -RemoteHosts none
+```
+
+Supported local target names:
+
+- `desktop`
+- `vscode`
+- `cursor`
+- `antigravity-ide`
+- `antigravity2`
+- `all`
+
+Remote host selection:
+
+- `-RemoteHosts auto` scans concrete aliases from `~/.ssh/config`
+- `-RemoteHosts none` disables remote installation
+- `-RemoteHosts cluster,h20-czy-container` selects explicit SSH aliases
+
+## Build Artifacts
 
 Rebuild the VSIX:
 
@@ -88,35 +144,33 @@ Rebuild the VSIX:
 npm run package:vsix
 ```
 
-Create the GitHub-friendly Windows release zip:
+Create a Windows release zip:
 
 ```powershell
 npm run package:release
 ```
 
-That produces:
+The release zip is written to:
 
-- `release/codex-navigation-win-v<version>.zip`
+```text
+release\codex-navigation-win-v<version>.zip
+```
 
-## Repo Layout
+## Repository Layout
 
-- `install.ps1`  
-  Main entry point for Windows users.
-- `status.ps1`  
-  Reports detected targets and current installation state.
-- `uninstall.ps1`  
-  Removes helper extensions from selected IDE hosts.
-- `scripts/windows-installer.psm1`  
-  Shared PowerShell installer logic.
-- `scripts/patch-installed-codex.js`  
-  Immediate IDE Codex asset patcher.
-- `scripts/patch-codex-desktop.js`  
-  Immediate Windows desktop patcher.
-- `MAINTENANCE_ZH.md`  
-  Chinese maintenance notes.
+- `install.ps1` - main Windows installer
+- `status.ps1` - reports detected local, remote, and desktop targets
+- `uninstall.ps1` - removes helper extensions from IDE targets
+- `DESKTOP_ONLY_ZH.md` - Chinese desktop-only installation guide
+- `scripts/windows-installer.psm1` - shared PowerShell installer logic
+- `scripts/patch-codex-desktop.js` - immediate Codex Desktop patcher
+- `dist/core/desktopNativeRailPatchRule.js` - Codex Desktop rail patch rule
+- `dist/desktop/service.js` - Desktop `app.asar` patch/backup/restore service
+- `scripts/verify-desktop-legacy-navigation-browser.js` - browser-level regression check for the desktop navigation UI
 
-## Notes
+## Safety Notes
 
-- This repository currently targets Windows only.
-- `node` is recommended for immediate patching during install.
-- If `node` is missing, installing the helper is still enough for future self-repair once one supported IDE host starts.
+- The patch writes to a mirrored Codex Desktop app under `%LOCALAPPDATA%`, not directly to `C:\Program Files\WindowsApps`.
+- Unknown Codex Desktop asset structures are refused.
+- Codex Desktop updates can require re-running the installer.
+- The current desktop patch has been verified against the compatible `26.616` desktop asset shape. Newer desktop builds may need a new safe patch rule if their internal bundle shape changes.

@@ -10,6 +10,8 @@ exports.TARGET_GATE_EXPRESSION = "tr(`2551582477`)&&a";
 exports.TARGET_GATE_EXPRESSIONS = [
     exports.TARGET_GATE_EXPRESSION,
     "fr(`2551582477`)&&a",
+    "Pt(`2551582477`)&&a",
+    "xt(`2551582477`)&&a",
 ];
 exports.ENABLED_EXPRESSION = "c=a";
 function countOccurrences(source, needle) {

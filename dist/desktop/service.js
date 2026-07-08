@@ -18,7 +18,7 @@ const DESKTOP_THREAD_TARGET_PATTERN = /^local-conversation-thread-.*\.js$/;
 const DESKTOP_THREAD_PATCH_RULE_ID = "native-user-message-navigation-gate-v1";
 const DESKTOP_RAIL_TARGET_LABEL = "desktop thread navigation rail";
 const DESKTOP_RAIL_TARGET_PATTERN = /^thread-user-message-navigation-rail-.*\.js$/;
-const DESKTOP_RAIL_PATCH_RULE_ID = "sidebar-user-message-navigation-visibility-v1";
+const DESKTOP_RAIL_PATCH_RULE_ID = "desktop-native-user-message-navigation-legacy-ui-v1";
 async function runAsar(args) {
     if (process.platform === "win32") {
         await execFile("cmd.exe", ["/d", "/s", "/c", "npx", "--yes", "asar", ...args], {
