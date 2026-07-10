@@ -12,8 +12,13 @@ exports.TARGET_GATE_EXPRESSIONS = [
     "fr(`2551582477`)&&a",
     "Pt(`2551582477`)&&a",
     "xt(`2551582477`)&&a",
+    "enabled:w,getItems:Ae,onRevealItem:je",
 ];
 exports.ENABLED_EXPRESSION = "c=a";
+const ENABLED_EXPRESSIONS = [
+    exports.ENABLED_EXPRESSION,
+    "enabled:!0,getItems:Ae,onRevealItem:je",
+];
 function countOccurrences(source, needle) {
     if (needle.length === 0) {
         return 0;
@@ -36,7 +41,9 @@ function inspectCodexAssetText(source) {
     const targetGateCount = exports.TARGET_GATE_EXPRESSIONS
         .map((expression) => countOccurrences(source, expression))
         .reduce((sum, count) => sum + count, 0);
-    const enabledExpressionCount = countOccurrences(source, exports.ENABLED_EXPRESSION);
+    const enabledExpressionCount = ENABLED_EXPRESSIONS
+        .map((expression) => countOccurrences(source, expression))
+        .reduce((sum, count) => sum + count, 0);
     const componentFound = componentCount > 0;
     const reasons = [];
     if (!componentFound) {
@@ -48,7 +55,7 @@ function inspectCodexAssetText(source) {
             gateIdCount,
             targetGateCount,
             enabledExpressionCount,
-            existingEnabledExpression: enabledExpressionCount > 0 ? exports.ENABLED_EXPRESSION : null,
+            existingEnabledExpression: enabledExpressionCount > 0 ? ENABLED_EXPRESSIONS.find((expression) => source.includes(expression)) ?? null : null,
             replacementCandidate: null,
             reasons,
         };
@@ -61,12 +68,12 @@ function inspectCodexAssetText(source) {
             gateIdCount,
             targetGateCount,
             enabledExpressionCount,
-            existingEnabledExpression: enabledExpressionCount > 0 ? exports.ENABLED_EXPRESSION : null,
+            existingEnabledExpression: enabledExpressionCount > 0 ? ENABLED_EXPRESSIONS.find((expression) => source.includes(expression)) ?? null : null,
             replacementCandidate: exports.ENABLED_EXPRESSION,
             reasons,
         };
     }
-    if (targetGateCount === 0 && gateIdCount === 0 && enabledExpressionCount > 0) {
+    if (targetGateCount === 0 && enabledExpressionCount > 0) {
         return {
             state: "enabled",
             componentFound,
@@ -74,7 +81,7 @@ function inspectCodexAssetText(source) {
             gateIdCount,
             targetGateCount,
             enabledExpressionCount,
-            existingEnabledExpression: exports.ENABLED_EXPRESSION,
+            existingEnabledExpression: ENABLED_EXPRESSIONS.find((expression) => source.includes(expression)) ?? exports.ENABLED_EXPRESSION,
             replacementCandidate: exports.ENABLED_EXPRESSION,
             reasons,
         };
@@ -87,7 +94,7 @@ function inspectCodexAssetText(source) {
         gateIdCount,
         targetGateCount,
         enabledExpressionCount,
-        existingEnabledExpression: enabledExpressionCount > 0 ? exports.ENABLED_EXPRESSION : null,
+        existingEnabledExpression: enabledExpressionCount > 0 ? ENABLED_EXPRESSIONS.find((expression) => source.includes(expression)) ?? null : null,
         replacementCandidate: targetGateCount > 0 ? exports.ENABLED_EXPRESSION : null,
         reasons,
     };
@@ -99,6 +106,9 @@ function applyPatchToCodexAssetText(source) {
     }
     for (const expression of exports.TARGET_GATE_EXPRESSIONS) {
         if (source.includes(expression)) {
+            if (expression === "enabled:w,getItems:Ae,onRevealItem:je") {
+                return source.replace(expression, "enabled:!0,getItems:Ae,onRevealItem:je");
+            }
             return source.replace(expression, "a");
         }
     }
