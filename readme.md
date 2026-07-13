@@ -19,14 +19,18 @@ This command:
 - detects the installed Windows Codex Desktop package
 - creates a writable mirror under `%LOCALAPPDATA%\codex-plusplus\store-apps`
 - patches the mirrored `app.asar`
-- creates or updates the launcher at `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`
+- creates or updates the canonical launcher at `%LOCALAPPDATA%\Microsoft\WindowsApps\codex-plusplus-codex.cmd`
+- also keeps the compatibility launcher at `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`
+- updates existing Codex++ taskbar and Start Menu shortcuts to the current mirrored `ChatGPT.exe`
 - skips VS Code, Cursor, Antigravity, Remote SSH, and all IDE extension hosts
 
 After installation, launch Codex Desktop through the generated launcher:
 
 ```powershell
-& "$env:LOCALAPPDATA\codex-plusplus\codex-plusplus-codex.cmd"
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\codex-plusplus-codex.cmd"
 ```
+
+The installer always detects the newest installed official Codex Desktop package. You do not need to edit a version number in a shortcut. If a previously pinned Codex++ icon still opens an older build, run the install command again; the installer rewrites the pinned shortcut target and refreshes the Start Menu entry.
 
 For a Chinese step-by-step desktop-only guide, see [DESKTOP_ONLY_ZH.md](https://github.com/liuxin2560/codex-user-message-navigation-enabler/blob/main/DESKTOP_ONLY_ZH.md).
 
@@ -78,7 +82,8 @@ Look for the `Codex Desktop` section. It prints:
 - detected Codex Desktop version
 - mirrored app path
 - patched `app.asar` path
-- launcher path
+- canonical launcher path
+- updated Codex++ shortcut targets
 
 The status script also prints IDE sections because the repository still supports IDE targets, but they are not needed for desktop-only installation.
 
@@ -90,7 +95,7 @@ For Desktop, the practical rollback path is:
 
 1. Close Codex Desktop.
 2. Delete the mirrored package directory under `%LOCALAPPDATA%\codex-plusplus\store-apps`.
-3. Delete `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`.
+3. Delete `%LOCALAPPDATA%\Microsoft\WindowsApps\codex-plusplus-codex.cmd` and `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`.
 4. Start the official Codex Desktop app normally.
 
 Backups and manifests created by the patcher live under:
@@ -173,4 +178,4 @@ release\codex-navigation-win-v<version>.zip
 - The patch writes to a mirrored Codex Desktop app under `%LOCALAPPDATA%`, not directly to `C:\Program Files\WindowsApps`.
 - Unknown Codex Desktop asset structures are refused.
 - Codex Desktop updates can require re-running the installer.
-- The current desktop patch has been verified against the compatible `26.616` desktop asset shape. Newer desktop builds may need a new safe patch rule if their internal bundle shape changes.
+- The current desktop patch has been verified against the compatible `26.616` and `26.707` desktop asset shapes. Newer desktop builds may need a new safe patch rule if their internal bundle shape changes.

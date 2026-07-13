@@ -77,6 +77,7 @@ try {
     } elseif ($selection.IncludeDesktop) {
         Sync-CodexNavigationDesktopMirror -DesktopInfo $desktopInfo | Out-Null
         Update-CodexNavigationDesktopLauncher -DesktopInfo $desktopInfo | Out-Null
+        Update-CodexNavigationDesktopShortcuts -DesktopInfo $desktopInfo | Out-Null
         $desktopPatchStatus = 'deferred-until-helper-startup'
     }
 

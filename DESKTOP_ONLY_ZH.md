@@ -69,15 +69,17 @@ cd codex-user-message-navigation-enabler
 4. 生成启动脚本：
 
 ```text
-%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd
+%LOCALAPPDATA%\Microsoft\WindowsApps\codex-plusplus-codex.cmd
 ```
+
+同时会保留兼容启动脚本 `%LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd`，并更新已有的 Codex++ 任务栏和开始菜单快捷方式，使它们指向当前版本镜像中的 `ChatGPT.exe`。
 
 ## 启动方式
 
 完全退出 Codex 桌面端后，用这个启动脚本打开：
 
 ```powershell
-& "$env:LOCALAPPDATA\codex-plusplus\codex-plusplus-codex.cmd"
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\codex-plusplus-codex.cmd"
 ```
 
 如果桌面端已经打开，必须完全退出再重新打开。已经运行中的 Codex 进程不会自动加载刚写入磁盘的新前端代码。
@@ -106,7 +108,7 @@ cd codex-user-message-navigation-enabler
 先确认是通过这个脚本启动的：
 
 ```powershell
-& "$env:LOCALAPPDATA\codex-plusplus\codex-plusplus-codex.cmd"
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\codex-plusplus-codex.cmd"
 ```
 
 然后完全退出所有 Codex 桌面端进程，再重新打开。
@@ -134,6 +136,7 @@ cd codex-user-message-navigation-enabler
 
 ```text
 %LOCALAPPDATA%\codex-plusplus\store-apps
+%LOCALAPPDATA%\Microsoft\WindowsApps\codex-plusplus-codex.cmd
 %LOCALAPPDATA%\codex-plusplus\codex-plusplus-codex.cmd
 ```
 

@@ -145,6 +145,52 @@ function Test-InstallUnpackedExtensionToRoot {
     }
 }
 
+function Test-UpdateDesktopShortcuts {
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-shortcuts-' + [guid]::NewGuid().ToString('N'))
+    $roamingAppData = Join-Path $root 'Roaming'
+    $startMenu = Join-Path $roamingAppData 'Microsoft\Windows\Start Menu\Programs'
+    $taskbar = Join-Path $roamingAppData 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+    $oldAppRoot = Join-Path $root 'codex-plusplus\store-apps\old\app'
+    $newAppRoot = Join-Path $root 'codex-plusplus\store-apps\new\app'
+    New-Item -ItemType Directory -Path $startMenu, $taskbar, $oldAppRoot, $newAppRoot -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $oldAppRoot 'ChatGPT.exe') -Value 'old'
+    Set-Content -LiteralPath (Join-Path $newAppRoot 'ChatGPT.exe') -Value 'new'
+
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        foreach ($relativePath in @(
+            'Microsoft\Windows\Start Menu\Programs\Codex++.lnk',
+            'Microsoft\Windows\Start Menu\Programs\Codex.lnk',
+            'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Codex.lnk'
+        )) {
+            $shortcutPath = Join-Path $roamingAppData $relativePath
+            $shortcut = $shell.CreateShortcut($shortcutPath)
+            $shortcut.TargetPath = Join-Path $oldAppRoot 'ChatGPT.exe'
+            $shortcut.WorkingDirectory = $oldAppRoot
+            $shortcut.IconLocation = (Join-Path $oldAppRoot 'ChatGPT.exe') + ',0'
+            $shortcut.Save()
+        }
+
+        $info = [pscustomobject]@{ MirrorAppRoot = $newAppRoot }
+        $result = Update-CodexNavigationDesktopShortcuts -DesktopInfo $info -RoamingAppData $roamingAppData
+
+        Assert-Equal $result.UpdatedCount 3 'all existing Codex++ shortcuts should be updated'
+        foreach ($relativePath in @(
+            'Microsoft\Windows\Start Menu\Programs\Codex++.lnk',
+            'Microsoft\Windows\Start Menu\Programs\Codex.lnk',
+            'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Codex.lnk'
+        )) {
+            $shortcut = $shell.CreateShortcut((Join-Path $roamingAppData $relativePath))
+            Assert-Equal $shortcut.TargetPath (Join-Path $newAppRoot 'ChatGPT.exe') "shortcut target should be updated for $relativePath"
+            Assert-Equal $shortcut.WorkingDirectory $newAppRoot "shortcut working directory should be updated for $relativePath"
+            Assert-Equal $shortcut.IconLocation ((Join-Path $newAppRoot 'ChatGPT.exe') + ',0') "shortcut icon should be updated for $relativePath"
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Test-ResolveExtensionSourcePrefersRepo {
     $root = Join-Path ([System.IO.Path]::GetTempPath()) ('codex-nav-source-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $root | Out-Null
@@ -182,6 +228,7 @@ Test-ResolveRemoteSelection
 Test-SshAliasParsing
 Test-DetectedHosts
 Test-InstallUnpackedExtensionToRoot
+Test-UpdateDesktopShortcuts
 Test-ResolveExtensionSourcePrefersRepo
 Test-RegisterRemoteExtensionCleanup
 

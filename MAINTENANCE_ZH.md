@@ -45,9 +45,11 @@ Windows Codex 桌面端的处理流程是：
    - `LOCALAPPDATA\codex-plusplus\store-apps\OpenAI.Codex_<version>\app`
 3. 更新 launcher：
    - `LOCALAPPDATA\Microsoft\WindowsApps\codex-plusplus-codex.cmd`
-4. 如果系统存在 `node`
+   - 兼容入口：`LOCALAPPDATA\codex-plusplus\codex-plusplus-codex.cmd`
+4. 更新已有的 Codex++ 任务栏和开始菜单快捷方式，使其直接指向镜像中的 `ChatGPT.exe`
+5. 如果系统存在 `node`
    - 立即对镜像里的 `app.asar` 打补丁
-5. 如果系统没有 `node`
+6. 如果系统没有 `node`
    - 仍然会先准备好镜像和 launcher
    - 后续由 helper 扩展在 IDE 启动时补上桌面端补丁
 

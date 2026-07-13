@@ -827,9 +827,11 @@ function Get-CodexNavigationDesktopInfo {
     $mirrorAppRoot = Join-Path $LocalAppData ('codex-plusplus\store-apps\' + $packageFullName + '\app')
     $appAsarPath = Join-Path $mirrorAppRoot 'resources\app.asar'
     $launcherPath = Join-Path $LocalAppData 'Microsoft\WindowsApps\codex-plusplus-codex.cmd'
+    $legacyLauncherPath = Join-Path $LocalAppData 'codex-plusplus\codex-plusplus-codex.cmd'
 
     return [pscustomobject]@{
         AppAsarPath = $appAsarPath
+        LegacyLauncherPath = $legacyLauncherPath
         LauncherPath = $launcherPath
         MirrorAppRoot = $mirrorAppRoot
         PackageFullName = $packageFullName
@@ -866,14 +868,94 @@ function Update-CodexNavigationDesktopLauncher {
         [object]$DesktopInfo
     )
 
-    $exePath = Join-Path $DesktopInfo.MirrorAppRoot 'Codex.exe'
-    if (-not (Test-Path $exePath)) {
-        throw "Mirrored Codex.exe was not found at $exePath"
-    }
+    $exePath = Get-CodexNavigationDesktopLaunchPath -DesktopInfo $DesktopInfo
 
     $desired = "@echo off`r`nstart `"`" `"$exePath`" %*`r`n"
-    Set-Content -LiteralPath $DesktopInfo.LauncherPath -Value $desired -Encoding Ascii
+    $launcherPaths = @($DesktopInfo.LauncherPath)
+    if ($DesktopInfo.PSObject.Properties.Name -contains 'LegacyLauncherPath') {
+        $launcherPaths += [string]$DesktopInfo.LegacyLauncherPath
+    }
+
+    foreach ($launcherPath in ($launcherPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique)) {
+        $launcherDirectory = Split-Path -Parent $launcherPath
+        New-Item -ItemType Directory -Path $launcherDirectory -Force | Out-Null
+        Set-Content -LiteralPath $launcherPath -Value $desired -Encoding Ascii
+    }
     return $DesktopInfo.LauncherPath
+}
+
+function Get-CodexNavigationDesktopLaunchPath {
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$DesktopInfo
+    )
+
+    foreach ($candidateName in @('ChatGPT.exe', 'Codex.exe')) {
+        $candidatePath = Join-Path $DesktopInfo.MirrorAppRoot $candidateName
+        if (Test-Path -LiteralPath $candidatePath) {
+            return $candidatePath
+        }
+    }
+
+    throw "Mirrored Codex GUI executable was not found under $($DesktopInfo.MirrorAppRoot)"
+}
+
+function Update-CodexNavigationDesktopShortcuts {
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$DesktopInfo,
+        [string]$RoamingAppData = $env:APPDATA
+    )
+
+    if ([string]::IsNullOrWhiteSpace($RoamingAppData)) {
+        return [pscustomobject]@{
+            UpdatedCount = 0
+            UpdatedPaths = @()
+            SkippedCount = 0
+        }
+    }
+
+    $exePath = Get-CodexNavigationDesktopLaunchPath -DesktopInfo $DesktopInfo
+
+    $shortcutPaths = @(
+        (Join-Path $RoamingAppData 'Microsoft\Windows\Start Menu\Programs\Codex++.lnk'),
+        (Join-Path $RoamingAppData 'Microsoft\Windows\Start Menu\Programs\Codex.lnk'),
+        (Join-Path $RoamingAppData 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Codex.lnk')
+    )
+    $updated = New-Object System.Collections.Generic.List[string]
+    $skipped = New-Object System.Collections.Generic.List[string]
+    $shell = New-Object -ComObject WScript.Shell
+
+    foreach ($shortcutPath in $shortcutPaths) {
+        if (-not (Test-Path -LiteralPath $shortcutPath)) {
+            continue
+        }
+
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $targetPath = [string]$shortcut.TargetPath
+        $normalizedTarget = $targetPath.Replace('/', '\').ToLowerInvariant()
+        $shortcutName = [System.IO.Path]::GetFileName($shortcutPath)
+        $isCodexPlusPlusMirror = $normalizedTarget.Contains('\codex-plusplus\store-apps\') -and ($normalizedTarget.EndsWith('\app\codex.exe') -or $normalizedTarget.EndsWith('\app\chatgpt.exe'))
+        $isCodexPlusPlusLauncher = $normalizedTarget.EndsWith('\codex-plusplus\codex-plusplus-codex.cmd') -or $normalizedTarget.EndsWith('\microsoft\windowsapps\codex-plusplus-codex.cmd')
+        $isOwnedShortcut = $shortcutName -ieq 'Codex++.lnk' -or $isCodexPlusPlusMirror -or $isCodexPlusPlusLauncher
+        if (-not $isOwnedShortcut) {
+            $skipped.Add($shortcutPath)
+            continue
+        }
+
+        $shortcut.TargetPath = $exePath
+        $shortcut.WorkingDirectory = $DesktopInfo.MirrorAppRoot
+        $shortcut.IconLocation = $exePath + ',0'
+        $shortcut.Save()
+        $updated.Add($shortcutPath)
+    }
+
+    return [pscustomobject]@{
+        UpdatedCount = $updated.Count
+        UpdatedPaths = @($updated.ToArray())
+        SkippedCount = $skipped.Count
+        SkippedPaths = @($skipped.ToArray())
+    }
 }
 
 function Invoke-CodexNavigationImmediateHostPatch {
@@ -924,6 +1006,7 @@ function Invoke-CodexNavigationImmediateDesktopPatch {
         }
         throw "Immediate desktop patch failed for $($DesktopInfo.AppAsarPath). $details"
     }
+    Update-CodexNavigationDesktopShortcuts -DesktopInfo $DesktopInfo | Out-Null
 }
 
-Export-ModuleMember -Function Expand-CodexNavigationVsix, Find-CodexNavigationNodeCommand, Find-CodexNavigationScpCommand, Find-CodexNavigationSshCommand, Get-CodexNavigationDataRoot, Get-CodexNavigationDesktopInfo, Get-CodexNavigationDetectedHosts, Get-CodexNavigationExtensionIdentity, Get-CodexNavigationHostCodexExtensions, Get-CodexNavigationInstalledHelperVersions, Get-CodexNavigationKnownHosts, Get-CodexNavigationKnownRemoteRoots, Get-CodexNavigationRemoteHostStatus, Get-CodexNavigationSshConfigAliases, Install-CodexNavigationRemoteHost, Install-CodexNavigationUnpackedExtensionToRoot, Invoke-CodexNavigationImmediateDesktopPatch, Invoke-CodexNavigationImmediateHostPatch, Invoke-CodexNavigationProcess, Invoke-CodexNavigationRemoteCommand, Resolve-CodexNavigationExtensionSource, Resolve-CodexNavigationRemoteSelection, Resolve-CodexNavigationTargetSelection, Sync-CodexNavigationDesktopMirror, Uninstall-CodexNavigationRemoteHost, Update-CodexNavigationDesktopLauncher
+Export-ModuleMember -Function Expand-CodexNavigationVsix, Find-CodexNavigationNodeCommand, Find-CodexNavigationScpCommand, Find-CodexNavigationSshCommand, Get-CodexNavigationDataRoot, Get-CodexNavigationDesktopInfo, Get-CodexNavigationDetectedHosts, Get-CodexNavigationExtensionIdentity, Get-CodexNavigationHostCodexExtensions, Get-CodexNavigationInstalledHelperVersions, Get-CodexNavigationKnownHosts, Get-CodexNavigationKnownRemoteRoots, Get-CodexNavigationRemoteHostStatus, Get-CodexNavigationSshConfigAliases, Install-CodexNavigationRemoteHost, Install-CodexNavigationUnpackedExtensionToRoot, Invoke-CodexNavigationImmediateDesktopPatch, Invoke-CodexNavigationImmediateHostPatch, Invoke-CodexNavigationProcess, Invoke-CodexNavigationRemoteCommand, Resolve-CodexNavigationExtensionSource, Resolve-CodexNavigationRemoteSelection, Resolve-CodexNavigationTargetSelection, Sync-CodexNavigationDesktopMirror, Uninstall-CodexNavigationRemoteHost, Update-CodexNavigationDesktopLauncher, Update-CodexNavigationDesktopShortcuts
